@@ -4,10 +4,10 @@
 
 ## A tree and a list in every instance
 
-Every instance holds two structures, and every write maintains both. A tree
-answers prefix questions. A doubly linked list with one node per stored word
-answers ordering questions. A node that ends a word points at its list node,
-and the list node points back:
+Every instance holds two structures, and every insertion and deletion maintains
+both. A tree answers prefix questions. A doubly linked list with one node per
+stored word answers ordering questions. A node that ends a word points at its
+list node, and the list node points back:
 
 ```typescript
 export interface ITrieNode {
@@ -57,10 +57,10 @@ UTF-16 code units — is still one node. Lookup walks the same way, one
 A compressed trie, `CompressedTrie` or `CompressedTrieMap`, keeps a node only
 where a word ends or where the path branches, and merges every chain of
 single-child nodes between them into one node with a substring key. `romane`,
-`romanus` and `romulus` produce a node for `rom`, with `an` and `ulus` below
-it, and `e` and `us` below `an`. Keeping that shape takes two operations the
-standard family never performs. A word that diverges inside a key splits that
-node in two. A deletion that leaves a node which neither ends a word nor
+`romanus` and `romulus` produce a node for `rom`, with `an` and `ulus` below it,
+and `e` and `us` below `an`. Keeping that shape takes two operations the
+standard family never performs. A word that ends or diverges inside a key splits
+that node in two. A deletion that leaves a node which neither ends a word nor
 branches merges it with its only child.
 
 Because an insertion splits a node rather than adding a sibling beside it, no
@@ -69,11 +69,11 @@ of a search string. The compressed walk still has to find it, and it does so by
 scanning the children and comparing, not by a `Map.get`. That scan is the σ in
 the [complexity table](#complexity-as-implemented).
 
-Every compressed path compares keys through one function, `commonSubstring`.
-It compares by code unit, and it never ends the common part between the two
-halves of a surrogate pair. A compressed key therefore holds whole characters,
-as a standard one does, and a search string that ends halfway through a
-character matches nothing in either family.
+The compressed family finds the common part of two strings through one function,
+`commonSubstring`. It compares by code unit, and it never ends the common part
+between the two halves of a surrogate pair. A compressed key therefore holds
+whole characters, as a standard one does, and a search string that ends halfway
+through a character matches nothing in either family.
 
 ## Two layers
 
@@ -141,14 +141,14 @@ has run. Five validators cover everything that is checked — array,
 `forEach`'s `thisArg` pass through unchecked, since any value is legitimate for
 either.
 
-The two families share every function whose behaviour does not depend on how
-keys are cut, and nothing else. The compressed `create` and `clear` call the
-standard ones, and the iterators are shared outright: `entries` and `keys` come
-from `core/trie.ts`, `values` and the map `entries` from `core/trie-map.ts`.
-Every function that walks the tree by key — insertion, lookup, deletion and
-`find` — is written separately for each family. Within a family the map
-reuses the set where the value does not matter: `TrieMap` takes `has` and
-`delete` from `core/trie.ts`, and `CompressedTrieMap` takes `has` from
+The two families share most of the code whose behaviour does not depend on how
+keys are cut. The compressed `create` and `clear` call the standard ones, and
+the iterators are shared outright: `entries` and `keys` come from
+`core/trie.ts`, `values` and the map `entries` from `core/trie-map.ts`. Every
+function that walks the tree by key — insertion, lookup, deletion and `find` —
+is written separately for each family. Within a family the map reuses the set
+where the value does not matter: `TrieMap` takes `has` and `delete` from
+`core/trie.ts`, and `CompressedTrieMap` takes `has` from
 `core/compressed-trie.ts`.
 
 ## The public surface
@@ -194,7 +194,7 @@ from a word's node up to the root, the root excluded:
 | `forEach`                            | `O(Σd)`                      | `O(Σd)`                      |
 | `values`                             | `O(1)` call, `O(n)` drained  | `O(1)` call, `O(n)` drained  |
 
-Four of the rows need explaining.
+Four points need explaining.
 
 `find` costs one visit per node below the prefix, not per result. It walks the
 subtree breadth-first, one top-level child at a time, and builds a string at
@@ -299,14 +299,16 @@ console.log(snapshot(new CompressedTrie(['a', 'b'])));
 TypeScript 5.9 in `strict` mode with `exactOptionalPropertyTypes` and
 `noUncheckedIndexedAccess`. Rollup runs four times: the ES build, the CommonJS
 build, and a declaration tree for each of them. All four run with
-`preserveModules`, so the output mirrors `src/` file for file, and all four
-label their output by extension — `.mjs` and `.d.mts` on the ES side, `.cjs`
-and `.d.cts` on the CommonJS side. `abstract-linked-lists` stays external in
-both builds, imported rather than bundled.
+`preserveModules`, so each JavaScript build keeps one file per source module,
+leaving out `types.ts` and the two inner `index.ts` files, which hold no code of
+their own. The declaration trees hold only the package root and the six public
+classes. All four label their output by extension — `.mjs` and `.d.mts` on the
+ES side, `.cjs` and `.d.cts` on the CommonJS side. `abstract-linked-lists` stays
+external in both builds, imported rather than bundled.
 
 Two scripts check the result. `check-declared-paths` verifies that every path
 declared in `package.json` exists, and that each entry point carries the
 extension of the module system it is declared for. `check-dist-loads` loads the
-two built entries the way a consumer would, the CommonJS one with `require` and
-the ES one with `import`. Jest covers both layers, and `npm run verify` runs the
-type check, the linter, the build and both checks in sequence.
+two built entry files by path, the CommonJS one with `require` and the ES one
+with `import`. Jest covers both layers, and `npm run verify` runs the type
+check, the linter, the build and both checks in sequence.

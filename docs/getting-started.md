@@ -13,9 +13,9 @@ npm install prefix-tries
 ```
 
 The package has one runtime dependency, `abstract-linked-lists`, which npm
-installs with it. It ships an ES build, a CommonJS build and type
-definitions, so TypeScript needs no additional configuration and JavaScript
-works with either module system.
+installs with it. It ships an ES build, a CommonJS build and type definitions,
+so TypeScript needs no separate `@types` package and JavaScript works with
+either module system.
 
 ## Store words and search by prefix
 
@@ -172,9 +172,11 @@ order of `find`'s results. They store the same words in a tree that never has
 more nodes and usually has far fewer. To find the next node, a compressed trie
 scans a node's children and compares substrings, where a standard trie looks one
 character up. On English words, that makes each exact lookup and each write
-slower than in a standard trie. On keys with long shared stems, where the
-compression removes most of the nodes, they build faster and look words up
-faster too. Switching is one word:
+slower than in a standard trie. On file paths and hex digests, where the
+compression removes most of the nodes and no node has many children, they build
+faster and look words up faster too. Where a node has a great many children, as
+when the words begin with any of thousands of characters, scanning them can cost
+more than the removed nodes save. Switching is one word:
 
 ```typescript
 import { CompressedTrie } from 'prefix-tries';
@@ -254,12 +256,11 @@ console.log([...trie]); // [ 'ok', 'later' ]
 
 ## What this page did not cover
 
-[The comparison of the two structures](standard-vs-compressed.md) measures
-the choice this page deferred: what each structure holds in memory, what each
-costs to build, and the point at which a prefix matches so much that the
-standard trie no longer beats a plain scan. [The FAQ](faq.md) covers the
-behaviour that surprises people, every error the library throws, and which
-module system resolves to which build.
-[The architecture write-up](architecture-and-api.md) explains why every
-instance holds a tree and a list, what each operation costs, and what the
-abstract classes are for.
+[The comparison of the two structures](standard-vs-compressed.md) measures the
+choice this page deferred: what each structure holds in memory, what each costs
+to build, and how each compares with a plain scan as a prefix matches more
+words. [The FAQ](faq.md) covers the behaviour that surprises people, every error
+the library throws, and which module system resolves to which build.
+[The architecture write-up](architecture-and-api.md) explains why every instance
+holds a tree and a list, what each operation costs, and what the abstract
+classes are for.

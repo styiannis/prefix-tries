@@ -4,10 +4,12 @@
 [![Coverage Status](https://img.shields.io/coverallsCoverage/github/styiannis/prefix-tries)](https://coveralls.io/github/styiannis/prefix-tries?branch=main)
 
 Standard (prefix) and compressed (radix) tries for TypeScript, each as a set
-of strings and as a map from strings to values, behind one interface. The
-structure answers one question well: **given a prefix, which stored strings
-begin with it**, without reading the strings that do not. Every instance also
-keeps its words in the order they were added, and iterates in that order.
+of strings and as a map from strings to values. The standard and the compressed
+form share one interface, so either can replace the other in code typed against
+`AbstractTrie` or `AbstractTrieMap<V>`. The structure answers one question well:
+**given a prefix, which stored strings begin with it**, without reading the
+strings that do not. Every instance also keeps its words in the order they were
+added, and iterates in that order.
 
 ## Install
 
@@ -48,15 +50,12 @@ console.log(commands.size); // 5
 
 `find` walks down to the node where the prefix ends, then visits every node
 below it. Its cost therefore grows with the number of words that begin with
-the prefix, not with the number of words stored. When a few words begin with
-it, `find` visits only their nodes and never descends into the rest of the
-tree. When thousands do, as with a single letter, it visits the nodes of all
-of them.
+the prefix, not with the number of words stored.
 
 An unsorted array of the same words, filtered with `startsWith`, reads every
 word whatever the prefix. `find` is far faster than the array when few words
-begin with the prefix, and the array can be as fast, or faster, when
-thousands do.
+begin with the prefix, and the array can be as fast, or faster, when a large
+share of all the words do, as with a single letter.
 
 ## Standard or compressed, behind one API
 
@@ -69,11 +68,17 @@ Fewer nodes take less memory, and leave fewer nodes to visit below a prefix.
 In exchange, each step of the walk down to a word or a prefix costs more: at
 each node, a standard trie finds the next child directly by its character,
 while a compressed trie compares the rest of the word with the node's children
-one by one. An insertion that diverges inside a stored substring also splits
-the node that holds it.
+one by one. Inserting a word that ends or diverges inside a stored substring
+also splits the node that holds it.
 
 How much memory compression saves depends on the keys, from most of it to
-none.
+none. The compressed form is the better fit where it removes most of the nodes
+and those that remain have few children. Where it removes only part of them, as
+with English words, it suits a set that is mostly read, by prefix, and the
+standard form one that is written to often. The standard form is the better fit
+where compression removes almost no nodes. It is also the better fit where a
+node can have a great many children and most calls look for one word or a few,
+since the compressed form searches those children one by one.
 [The comparison of the two](https://github.com/styiannis/prefix-tries/blob/main/docs/standard-vs-compressed.md)
 measures both over an English word list and over three generated key sets.
 
@@ -119,7 +124,8 @@ console.log([...routes]);
 // [ [ '/api/users', 10 ], [ '/api/users/:id', 2 ], [ '/api/posts', 3 ] ]
 ```
 
-`CompressedTrieMap` takes the same calls, and prints the same output here.
+`CompressedTrieMap` takes the same calls, and prints the same output here. The
+two maps extend `AbstractTrieMap<V>`, as the two tries extend `AbstractTrie`.
 
 ## Iteration order
 
@@ -144,6 +150,10 @@ standard and compressed tries. In a compressed trie, an insertion or a
 deletion can also change the order in which `find` returns the words already
 stored. Sort the results when the order matters.
 
+When iterating directly over a trie or trie map, deleting the current word ends
+the loop early, without an error. To delete while iterating, loop over a copy,
+such as `[...recent]`.
+
 ## Importing
 
 Everything the package exports is available from its root, which is its only
@@ -162,39 +172,37 @@ import {
 
 ## API
 
-`Trie` and `CompressedTrie` extend `AbstractTrie`, and `TrieMap<V>` and
-`CompressedTrieMap<V>` extend `AbstractTrieMap<V>`. The table marks which
-members the tries and the maps have, and gives the time complexity of each in
-a standard and in a compressed trie. **n** is the number of words stored, **m**
-the length of the word or prefix, **σ** the largest number of children of a
-node on the path to that word or prefix (e.g. at most 26 for lowercase English
-words), and **Σd** the sum of **d** over every stored word, where **d** counts
-the nodes from the one where the word ends up to the root, the root excluded.
+The table marks which members the tries and the maps have, and gives the time
+complexity of each in a standard and in a compressed trie. **n** is the number
+of words stored, **m** the length of the word or prefix, **σ** the largest
+number of children of a node on the path to that word or prefix (e.g. at most 26
+for lowercase English words), and **Σd** the sum, over every stored word, of the
+number of nodes on the path to it, the root excluded.
+
+| Member                         | Tries | Maps | Time, standard               | Time, compressed             |
+| ------------------------------ | :---: | :--: | ---------------------------- | ---------------------------- |
+| `size`                         |   ✓   |  ✓   | `O(1)`                       | `O(1)`                       |
+| `add(word)`                    |   ✓   |      | `O(m)`                       | `O(m·σ)`                     |
+| `set(word, value)`             |       |  ✓   | `O(m)`                       | `O(m·σ)`                     |
+| `get(word)`                    |       |  ✓   | `O(m)`                       | `O(m·σ)`                     |
+| `has(word)`                    |   ✓   |  ✓   | `O(m)`                       | `O(m·σ)`                     |
+| `delete(word)`                 |   ✓   |  ✓   | `O(m)`                       | `O(m·σ)`                     |
+| `find(prefix)`                 |   ✓   |  ✓   | `O(m)` + the subtree         | `O(m·σ)` + the subtree       |
+| `clear()`                      |   ✓   |  ✓   | `O(n)`                       | `O(n)`                       |
+| `entries(reversed?)`           |   ✓   |  ✓   | `O(1)` call, `O(Σd)` drained | `O(1)` call, `O(Σd)` drained |
+| `keys(reversed?)`              |       |  ✓   | `O(1)` call, `O(Σd)` drained | `O(1)` call, `O(Σd)` drained |
+| `values(reversed?)`            |       |  ✓   | `O(1)` call, `O(n)` drained  | `O(1)` call, `O(n)` drained  |
+| `forEach(callback, thisArg?)`  |   ✓   |  ✓   | `O(Σd)`                      | `O(Σd)`                      |
+| `[Symbol.iterator](reversed?)` |   ✓   |  ✓   | `O(1)` call, `O(Σd)` drained | `O(1)` call, `O(Σd)` drained |
+
+Every iteration but `values` rebuilds each word as it reaches it, one step per
+node on the path: the word's length in a standard trie, and usually fewer steps
+in a compressed one.
 [The architecture write-up](https://github.com/styiannis/prefix-tries/blob/main/docs/architecture-and-api.md#complexity-as-implemented)
-gives the same costs with the subtree below a prefix and a drained iterator
-counted.
+explains these costs, and counts the subtree below a prefix.
 
-| Member                                | Tries | Maps | Time, standard                 | Time, compressed               |
-| ------------------------------------- | :---: | :--: | ------------------------------ | ------------------------------ |
-| `size`                                |   ✓   |  ✓   | `O(1)`                         | `O(1)`                         |
-| `add(word)`                           |   ✓   |      | `O(m)`                         | `O(m·σ)`                       |
-| `set(word, value)`                    |       |  ✓   | `O(m)`                         | `O(m·σ)`                       |
-| `get(word)`                           |       |  ✓   | `O(m)`                         | `O(m·σ)`                       |
-| `has(word)`                           |   ✓   |  ✓   | `O(m)`                         | `O(m·σ)`                       |
-| `delete(word)`                        |   ✓   |  ✓   | `O(m)`                         | `O(m·σ)`                       |
-| `find(prefix)`                        |   ✓   |  ✓   | `O(m)` + the subtree           | `O(m·σ)` + the subtree         |
-| `clear()`                             |   ✓   |  ✓   | `O(n)`                         | `O(n)`                         |
-| `entries(reversed?)`                  |   ✓   |  ✓   | `O(1)` per call                | `O(1)` per call                |
-| `keys(reversed?)` `values(reversed?)` |       |  ✓   | `O(1)` per call                | `O(1)` per call                |
-| `forEach(callback, thisArg?)`         |   ✓   |  ✓   | `O(Σd)` as a drained `entries` | `O(Σd)` as a drained `entries` |
-| `[Symbol.iterator](reversed?)`        |   ✓   |  ✓   | `O(1)` per call                | `O(1)` per call                |
-
-The `O(1)` of the iterators is the cost of the call. Insertion order is kept
-in a linked list that does not store the words, so `entries`, `keys`,
-`[Symbol.iterator]` and `forEach` rebuild each word as they reach it, one step
-per node from its end up to the root: its length in a standard trie, and
-usually fewer steps in a compressed one.
-`values` rebuilds nothing.
+`delete` returns whether the word was stored. `forEach` passes `(word, trie)` to
+its callback on a trie, and `(value, word, map)` on a map.
 
 Every method validates its arguments and throws a `TypeError` for a word or
 prefix that is not a string or is empty, a `reversed` argument that is not a
@@ -212,12 +220,12 @@ walks those nodes for every word it adds, looks up or removes. That structure
 is built for prefix queries. For the problems below, another structure fits
 better:
 
-| If this describes the problem                                         | Reach for                                                                                                                                      |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Exact membership or lookup only                                       | a `Set` or a `Map` — `has` walks the key node by node, many times slower than one hash, in many times the memory                               |
-| A few hundred words in all, or prefixes that thousands of words share | an `Array` and `filter` — at either extreme, a scan of every word is about as fast as `find`, or faster, and needs no tree                     |
-| Suffix, infix or fuzzy matching                                       | a suffix array for suffix and infix queries, a BK-tree or an edit-distance search for fuzzy ones — this one indexes prefixes only              |
-| Memory is the binding constraint                                      | a sorted `Array` searched by binary search, which finds a prefix's range too — either trie takes many times the memory of the strings it holds |
+| If this describes the problem                                                      | Reach for                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exact membership or lookup only                                                    | a `Set` or a `Map` — both find a word with one hash, where `has` walks the key node by node, and both take a fraction of the memory                                                 |
+| A few hundred words in all, or prefixes that a large share of the words begin with | an `Array` and `filter` — a scan of a few hundred words takes microseconds, and when a large share of the words match, it can be as fast as `find`, or faster                       |
+| Suffix, infix or fuzzy matching                                                    | a suffix array for suffix and infix queries, a BK-tree or an edit-distance search for fuzzy ones — this one indexes prefixes only                                                   |
+| Memory is the binding constraint                                                   | a sorted `Array` searched by binary search, which finds a prefix's range too — either trie usually takes more memory than the strings it holds, many times more when they are short |
 
 ## Documentation
 

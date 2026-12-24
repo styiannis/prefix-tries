@@ -265,11 +265,14 @@ how each figure was taken.
 
 ### Is `has()` faster than `Set.has()`?
 
-No. A `Set` hashes the whole string once. A standard trie looks up one
-character at a time, one `Map.get` each, and a compressed trie scans the
-children of every node on the path. Over the same 63,875 words, `Trie.has`
-measured 7.3 to 7.6 times slower than `Set.has`, and `CompressedTrie.has` 17.4
-to 18.0 times. If exact membership is all you need, use a `Set`.
+No. A `Set` hashes the whole string once, and a string that has been hashed
+before keeps its hash. A standard trie looks up one character at a time, one
+`Map.get` each, and a compressed trie scans the children of every node on the
+path. Over the same 63,875 words, `Trie.has` measured 7.3 to 7.6 times slower
+than `Set.has`, and `CompressedTrie.has` 17.3 to 18.0 times, when passed the
+same string objects that were stored. With the words read again from their file
+before each round, outside the timing, the gap was 2.4 to 2.9 times and 6.3 to
+7.4 times. If exact membership is all you need, use a `Set`.
 
 ## Errors
 
@@ -328,9 +331,11 @@ invalid element, but an empty slot, as in `['a', , 'b']`, is skipped.
 
 ### Does it work in the browser?
 
-Yes. `src/` references no platform API — no `process`, no `document`, no
-`Buffer`, no timers — so the built modules run unmodified in browsers, Node,
-Bun, workers and edge runtimes. There is nothing to polyfill.
+Yes. The library references no platform API — no `process`, no `document`, no
+`Buffer`, no timers — so there is nothing to polyfill in browsers, workers or
+edge runtimes. The ES build imports modules of `abstract-linked-lists` by their
+package paths, so a page needs a bundler, or an import map that covers those
+modules too.
 
 ### ESM or CommonJS?
 
@@ -359,9 +364,9 @@ explains why.
 ### Will unused classes be dropped from my bundle?
 
 The package declares `"sideEffects": false` and ships an ES build that keeps
-one module per source file, so a bundler that performs tree-shaking removes
-what you do not import. Importing `Trie` alone does not pull in the compressed
-classes.
+every class in a module of its own, so a bundler that performs tree-shaking
+removes what you do not import. Importing `Trie` alone does not pull in the
+compressed classes.
 
 ### What does it depend on at runtime?
 

@@ -18,8 +18,8 @@ words.
 A compressed trie keeps a node only where a word ends or where the path
 branches, and merges every chain in between into one node holding the whole
 substring. The same three words need a node for `rom`, with `an` and `ulus`
-below it. That means fewer nodes and a shallower tree, and more work on
-writes: a word that diverges inside a substring splits a node, and a deletion
+below it. That means fewer nodes and a shallower tree, and more work on writes:
+a word that ends or diverges inside a substring splits a node, and a deletion
 can merge two nodes back into one.
 
 Both classes maintain the same insertion-ordered list beside the tree, and
@@ -53,15 +53,14 @@ clock. The node counts are exact on any machine.
 | `CompressedTrie` |  79,052 |  25.5 MB | 322 bytes |
 | `Trie`           | 145,249 |  40.4 MB | 278 bytes |
 
-The words were allocated before the measurement began and kept alive through
-it, so each figure is what the structure adds to a program that already holds
-its strings. That is what makes the `Set` and the `Array` so small: they hold
-references to strings that already exist. Neither trie holds most of the
-strings it was built from, so the same measurement with the word list
-allocated inside the window moves them by the size of the list, 2.8 to
-2.9 MB, and moves the `Set` from 1.3 to 4.2 MB. Any multiple taken between a
-trie and a `Set` depends on that choice more than on either structure, which
-is why none is quoted here.
+The words were allocated before the measurement began and kept alive through it,
+so each figure is what the structure adds to a program that already holds its
+strings. That is what makes the `Set` and the `Array` so small: they hold
+references to strings that already exist. Allocating the word list inside the
+window instead adds the size of the list, 2.8 to 2.9 MB, to every figure, and
+takes the `Set` from 1.3 to 4.2 MB. Any multiple taken between a trie and a
+`Set` depends on that choice more than on either structure, which is why none is
+quoted here.
 
 What does not depend on it is the comparison between the two tries.
 Compression keeps 54.4% of the nodes and 63% of the bytes, a saving of 37%.
@@ -129,19 +128,27 @@ standard one above all.
 
 ### Exact membership
 
-Mean milliseconds per `has` call, over every stored word:
+Mean milliseconds per `has` call, over every stored word, first passing the same
+string objects that were stored, then the words read again from their file
+before each round, outside the timing. These lookups come from six runs of their
+own:
 
-|             `Set` |            `Trie` |  `CompressedTrie` |
-| ----------------: | ----------------: | ----------------: |
-| 0.000032–0.000033 | 0.000240–0.000243 | 0.000571–0.000580 |
+| Strings passed        |             `Set` |            `Trie` |  `CompressedTrie` |
+| --------------------- | ----------------: | ----------------: | ----------------: |
+| The stored objects    | 0.000032–0.000033 | 0.000232–0.000244 | 0.000554–0.000576 |
+| The words, read again | 0.000082–0.000099 | 0.000233–0.000246 | 0.000604–0.000630 |
 
-Here the order reverses. The standard trie looks up one character at a time
-in each node's children map, while the compressed trie scans the children of
-every node on its path and compares substrings. The standard trie is 2.37 to
-2.41 times as fast. Both are slower than a `Set` by a wide margin, 7.3 to 7.6
-times for the standard trie and 17.4 to 18.0 times for the compressed one,
-because a `Set` hashes the whole string once. Neither structure exists to
-answer this question.
+Here the order reverses. The standard trie looks up one character at a time in
+each node's children map, while the compressed trie scans the children of every
+node on its path and compares substrings. The standard trie is 2.34 to 2.70
+times as fast.
+
+A `Set` is faster than both. A string keeps its hash once it has been computed,
+so a `Set` does not hash the stored objects again, and it answers 7.3 to 7.6
+times faster than the standard trie and 17.3 to 18.0 times faster than the
+compressed one. Nearly all the words read again are new strings, which have to
+be hashed first, and the gap narrows to 2.4 to 2.9 times and 6.3 to 7.4 times.
+Neither trie exists to answer this question.
 
 ## How much compression saves
 
@@ -156,31 +163,41 @@ generated corpora show the range:
 | 32-character hex digests       |  20,000 |       581,393 |            26,668 | 141.5 MB |           9.2 MB |                         0.23–0.24 |
 | Every string `00000`–`99999`   | 100,000 |       111,110 |           111,110 |  38.5 MB |          38.5 MB |                         2.32–2.48 |
 
-Long keys that share a stem and then diverge are what compression was made
-for: over the digests it keeps under 5% of the nodes and 7% of the memory, and
-builds 4.1 to 4.4 times faster, because creating 26,668 nodes is less work than
-creating 581,393. It also answers `has` faster than the standard trie, by a
-wide margin over the digests and a smaller one over the paths, where it keeps
-more of the nodes. A dense key set over a small alphabet is the opposite case.
-Every five-digit string is present, so every internal node has ten children,
-no node is ever merged, and the compressed trie is the standard trie with
-slower writes and slower lookups.
+Long keys hold such chains wherever they run on without branching, in a stem
+that many keys share as well as in the tail of a single key. Over the digests,
+compression keeps under 5% of the nodes and 7% of the memory, and builds 4.1 to
+4.4 times faster, because creating 26,668 nodes is less work than creating
+581,393. It also answers `has` faster than the standard trie, by a wide margin
+over the digests and a smaller one over the paths, where it keeps more of the
+nodes.
+
+Removing nodes is not enough by itself to make lookups faster. A compressed trie
+scans the children of each node on its path, so where one node has thousands of
+them, as when the keys begin with any of thousands of characters, building,
+exact lookups and prefix searches with few results can all be slower than in a
+standard trie, even if compression removed nearly every node.
+
+A dense key set over a small alphabet is the case where nothing is removed.
+Every five-digit string is present, so every internal node has ten children, no
+node is ever merged, and the compressed trie is the standard trie with slower
+writes and slower lookups.
 
 ## Choosing
 
 **Use `CompressedTrie` or `CompressedTrieMap`** when the word set is large,
 mostly read after it is built, and read by prefix. It uses about a third less
-memory on English words, much less on keys with long shared stems, and
+memory on English words, much less on keys with long unbranched runs, and
 answers prefix queries 1.6 to 3.2 times faster wherever the result is large
 enough to time. On English words, its `has` and `get` are slower, and so is
-building it. On keys like the paths and digests above, where it removes most
-of the nodes, it builds faster and looks words up faster too. Dictionaries,
+building it. On keys like the paths and digests above, where it removes most of
+the nodes, it builds faster and looks words up faster too. Dictionaries,
 autocomplete indexes and path or route tables fit this shape.
 
-**Use `Trie` or `TrieMap`** when writes are frequent relative to reads, when
-exact lookups outnumber prefix queries and compression would remove few nodes,
-when the keys are dense in a small alphabet, or when the structure is small
-enough that the difference is noise.
+**Use `Trie` or `TrieMap`** when compression would remove few nodes and either
+writes are frequent or exact lookups outnumber prefix queries, when the keys are
+dense in a small alphabet, when a node can have a great many children and most
+calls look for one word or a few, or when the structure is small enough that the
+difference is noise.
 
 **Use neither** if you do not query by prefix. The memory table is the
 argument: tens of megabytes for a set of words a `Set` holds in a few, and
@@ -194,6 +211,8 @@ your own workload, and change the constructor if the other structure wins.
 The measurements are not shipped with the package. To repeat them, run each
 figure in a process of its own: read the words from a file, force collection
 until the heap stops moving, record `heapUsed`, build the structure, collect
-again until it stops moving, and read the difference. Time `find` over
-prefixes chosen to span a range of result sizes, since the result size is the
-variable that changes the conclusion.
+again until it stops moving, and read the difference. Time `find` over prefixes
+chosen to span a range of result sizes, since the result size is the variable
+that changes the conclusion. Time `has` with the stored string objects, and
+again with the words read anew from their file before each round, outside the
+timing, since the stored objects already carry their hash.
