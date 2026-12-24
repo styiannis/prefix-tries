@@ -294,17 +294,48 @@ describe.each([
     });
   });
 
+  it('Long invalid arguments are cut in the error message', () => {
+    const message = (shown: string) =>
+      `The "initialWords" value must be an array. Current value: "${shown}".`;
+
+    expect(() => new TrieClass('w'.repeat(200) as any)).toThrow(
+      new TypeError(message('w'.repeat(200)))
+    );
+
+    expect(() => new TrieClass('w'.repeat(201) as any)).toThrow(
+      new TypeError(message(`${'w'.repeat(200)}…`))
+    );
+
+    // The cut never splits a surrogate pair.
+    expect(() => new TrieClass(`${'w'.repeat(199)}😀` as any)).toThrow(
+      new TypeError(message(`${'w'.repeat(199)}…`))
+    );
+
+    expect(() => new TrieClass(`${'w'.repeat(198)}😀w` as any)).toThrow(
+      new TypeError(message(`${'w'.repeat(198)}😀…`))
+    );
+
+    // A value with no string form is shown by its tag, which is cut as well.
+    const tagged = Object.create(null, {
+      [Symbol.toStringTag]: { value: 'w'.repeat(200) },
+    });
+
+    expect(() => new TrieClass(tagged)).toThrow(
+      new TypeError(message(`[object ${'w'.repeat(192)}…`))
+    );
+  });
+
   it('Invalid string arguments', () => {
     const instance = new TrieClass();
 
     expect(() => instance.add('')).toThrow(TypeError);
     expect(() => instance.add('')).toThrow(
-      `The "word" value should not be empty.`
+      `The "word" value must not be empty.`
     );
 
     expect(() => instance.find('')).toThrow(TypeError);
     expect(() => instance.find('')).toThrow(
-      `The "prefix" value should not be empty.`
+      `The "prefix" value must not be empty.`
     );
 
     const invalidWords = [null, undefined, 9, {}, [], () => {}] as string[];
@@ -472,5 +503,31 @@ describe.each([
     expect(seenReverse).toEqual(['c']);
     expect([...forward]).toEqual(['b', 'c']);
     expect([...reverse]).toEqual(['a', 'b']);
+  });
+
+  it('Adding during iteration extends a forward loop only', () => {
+    const forward = new TrieClass(['a', 'b']);
+    const seenForward: string[] = [];
+
+    forward.forEach((word) => {
+      seenForward.push(word);
+
+      if ('b' === word) {
+        forward.add('c');
+      }
+    });
+
+    const reverse = new TrieClass(['a', 'b']);
+    const seenReverse: string[] = [];
+
+    for (const word of reverse.entries(true)) {
+      seenReverse.push(word);
+      reverse.add('c');
+    }
+
+    expect(seenForward).toEqual(['a', 'b', 'c']);
+    expect(seenReverse).toEqual(['b', 'a']);
+    expect([...forward]).toEqual(['a', 'b', 'c']);
+    expect([...reverse]).toEqual(['a', 'b', 'c']);
   });
 });

@@ -138,6 +138,11 @@ Deleting any other word is safe: the list is relinked around it, and the
 iterator follows the new links. To delete the current word, iterate over a
 snapshot, `for (const word of [...trie])`.
 
+Adding words is safe too. A forward loop also visits the words added while it
+runs, as a `Map` does, so a loop that adds a new word at every step never ends.
+A reverse loop does not visit them. To visit only the words present at the
+start, iterate over a snapshot here as well.
+
 ### Can I store non-ASCII text?
 
 Yes, and every word comes back exactly as it went in, from both families.
@@ -227,7 +232,7 @@ try {
     trie.add(word);
   }
 } catch (error) {
-  console.log((error as Error).message); // The "word" value should not be empty.
+  console.log((error as Error).message); // The "word" value must not be empty.
 }
 
 console.log([...trie]); // [ 'ok' ]
@@ -269,20 +274,19 @@ to 18.0 times. If exact membership is all you need, use a `Set`.
 ## Errors
 
 Every public method validates its arguments before touching the structure, so
-a rejected call leaves the instance unchanged. Every failure is a `TypeError`:
+a rejected call leaves the instance unchanged. Every rejection is a `TypeError`:
 
 | Message                                                                 | Thrown by                                                                                     | Fix                                    |
 | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
 | `The "word" value must be a string. Current value: "<v>".`              | `add`, `set`, `get`, `has`, `delete` given a non-string, and the constructors, for an element | Convert to a string first              |
-| `The "word" value should not be empty.`                                 | the same calls given `''`                                                                     | The empty string cannot be stored      |
+| `The "word" value must not be empty.`                                   | the same calls given `''`                                                                     | The empty string cannot be stored      |
 | `The "prefix" value must be a string. Current value: "<v>".`            | `find` given a non-string                                                                     | Convert to a string first              |
-| `The "prefix" value should not be empty.`                               | `find('')`                                                                                    | Iterate the instance to get every word |
+| `The "prefix" value must not be empty.`                                 | `find('')`                                                                                    | Iterate the instance to get every word |
 | `The "reversed" value must be a boolean. Current value: "<v>".`         | `entries`, `keys`, `values` or the iterator, given a non-boolean                              | Pass `true`, `false` or nothing        |
 | `The "callback" value must be a function. Current value: "<v>".`        | `forEach` given a non-function                                                                | Pass a function                        |
 | `The "initialWords" value must be an array. Current value: "<v>".`      | the `Trie` and `CompressedTrie` constructors given a non-array, such as a `Set`               | Spread it: `new Trie([...words])`      |
 | `The "initialWordValues" value must be an array. Current value: "<v>".` | the map constructors given a non-array, such as a `Map`                                       | Spread it: `new TrieMap([...map])`     |
-| `The "entry" value must be an array. Current value: "<v>".`             | the map constructors given an entry that is not an array                                      | Pass `[word, value]` pairs             |
-| `The "entry" value must be a [word, value] pair. Current value: "<v>".` | the map constructors given an entry that is not two elements long                             | Pass `[word, value]` pairs             |
+| `The "entry" value must be a [word, value] pair. Current value: "<v>".` | the map constructors given an entry that is not a two-element array                           | Pass `[word, value]` pairs             |
 
 ```typescript
 import { Trie, TrieMap } from 'prefix-tries';
@@ -307,8 +311,8 @@ for (const call of calls) {
   }
 }
 // TypeError: The "word" value must be a string. Current value: "7".
-// TypeError: The "word" value should not be empty.
-// TypeError: The "prefix" value should not be empty.
+// TypeError: The "word" value must not be empty.
+// TypeError: The "prefix" value must not be empty.
 // TypeError: The "reversed" value must be a boolean. Current value: "1".
 // TypeError: The "callback" value must be a function. Current value: "log".
 // TypeError: The "initialWords" value must be an array. Current value: "[object Set]".
@@ -316,6 +320,9 @@ for (const call of calls) {
 
 The `reversed` check runs when the iterator is requested, not when it is first
 advanced, so it throws on the call itself.
+
+An `undefined` element in the array given to a constructor throws like any other
+invalid element, but an empty slot, as in `['a', , 'b']`, is skipped.
 
 ## Environment and integration
 

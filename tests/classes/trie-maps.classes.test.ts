@@ -377,7 +377,7 @@ describe.each([
     invalidEntries.forEach((e) => {
       expect(() => new TrieMapClass([e])).toThrow(TypeError);
       expect(() => new TrieMapClass([e])).toThrow(
-        `The "entry" value must be an array. Current value: "${e}".`
+        `The "entry" value must be a [word, value] pair. Current value: "${e}".`
       );
     });
 
@@ -423,7 +423,7 @@ describe.each([
 
       expect(() => new TrieMapClass([v as any])).toThrow(
         new TypeError(
-          `The "entry" value must be an array. Current value: "${shown}".`
+          `The "entry" value must be a [word, value] pair. Current value: "${shown}".`
         )
       );
 
@@ -454,12 +454,12 @@ describe.each([
 
     expect(() => instance.set('', ANY_VALUE)).toThrow(TypeError);
     expect(() => instance.set('', ANY_VALUE)).toThrow(
-      'The "word" value should not be empty'
+      'The "word" value must not be empty'
     );
 
     expect(() => instance.find('')).toThrow(TypeError);
     expect(() => instance.find('')).toThrow(
-      'The "prefix" value should not be empty'
+      'The "prefix" value must not be empty'
     );
 
     const invalidWords = [null, undefined, 9, {}, [], () => {}] as string[];
@@ -698,5 +698,37 @@ describe.each([
     expect(seenReverse).toEqual(['c']);
     expect([...forward.keys()]).toEqual(['b', 'c']);
     expect([...reverse.keys()]).toEqual(['a', 'b']);
+  });
+
+  it('Adding during iteration extends a forward loop only', () => {
+    const forward = new TrieMapClass([
+      ['a', 1],
+      ['b', 2],
+    ]);
+    const seenForward: string[] = [];
+
+    forward.forEach((_, word) => {
+      seenForward.push(word);
+
+      if ('b' === word) {
+        forward.set('c', 3);
+      }
+    });
+
+    const reverse = new TrieMapClass([
+      ['a', 1],
+      ['b', 2],
+    ]);
+    const seenReverse: string[] = [];
+
+    for (const word of reverse.keys(true)) {
+      seenReverse.push(word);
+      reverse.set('c', 3);
+    }
+
+    expect(seenForward).toEqual(['a', 'b', 'c']);
+    expect(seenReverse).toEqual(['b', 'a']);
+    expect([...forward.keys()]).toEqual(['a', 'b', 'c']);
+    expect([...reverse.keys()]).toEqual(['a', 'b', 'c']);
   });
 });

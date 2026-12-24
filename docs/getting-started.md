@@ -219,7 +219,7 @@ for (const call of [
     console.log(error instanceof TypeError, (error as Error).message);
   }
 }
-// true The "word" value should not be empty.
+// true The "word" value must not be empty.
 // true The "prefix" value must be a string. Current value: "42".
 // true The "reversed" value must be a boolean. Current value: "yes".
 
@@ -240,7 +240,7 @@ const input = ['ok', '', 'later'];
 try {
   new Trie(input);
 } catch (error) {
-  console.log((error as Error).message); // The "word" value should not be empty.
+  console.log((error as Error).message); // The "word" value must not be empty.
 }
 
 const trie = new Trie();
